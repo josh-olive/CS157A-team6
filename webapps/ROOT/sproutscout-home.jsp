@@ -109,7 +109,7 @@
                 <%
                     String dbUrl = "jdbc:mysql://localhost:3306/sproutscout?autoReconnect=true&useSSL=false";
                     String dbUser = "root";
-                    String dbPass = "database1234";
+                    String dbPass = System.getenv("DB_PASSWORD");
 
                     Connection con = null;
                     Statement stmt = null;

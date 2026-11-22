@@ -26,8 +26,10 @@
             String returnEventId = request.getParameter("returnEventId");
             String dbUrl = "jdbc:mysql://localhost:3306/sproutscout?autoReconnect=true&useSSL=false";
             String dbUser = "root";
-            String dbPass = "database1234";
-            String customerEmail = (String) session.getAttribute("userEmail");
+            String dbPass = System.getenv("DB_PASSWORD");
+            String currentUserEmail = (String) session.getAttribute("userEmail");
+            String currentUserType = (String) session.getAttribute("userType"); // check user type to determine what to display for each specific user
+            boolean isLoggedIn = (currentUserEmail != null && !currentUserEmail.trim().isEmpty());
             String reviewMessage = null;
             boolean reviewSaved = false;
 
@@ -58,7 +60,7 @@
                 } else {
                     if ("submitReview".equals(request.getParameter("action")) &&
                         "POST".equalsIgnoreCase(request.getMethod())) {
-                        if (customerEmail == null || customerEmail.trim().isEmpty()) {
+                        if (!isLoggedIn || !"Customer".equals(currentUserType)) {
                             reviewMessage = "Please log in as a customer before submitting a review.";
                         } else {
                             String ratingText = request.getParameter("rating");
@@ -96,7 +98,7 @@
                                         String writesSql = "INSERT INTO sproutscout.writes " +
                                             "(CustomerEmail, ReviewId, VendorEmail) VALUES (?, ?, ?)";
                                         try (PreparedStatement writesStmt = con.prepareStatement(writesSql)) {
-                                            writesStmt.setString(1, customerEmail);
+                                            writesStmt.setString(1, currentUserEmail);
                                             writesStmt.setInt(2, nextReviewId);
                                             writesStmt.setString(3, vendorEmail);
                                             writesStmt.executeUpdate();
@@ -197,7 +199,7 @@
                             </div>
                         <% } %>
 
-                        <% if (customerEmail != null && !customerEmail.trim().isEmpty()) { %>
+                        <% if (currentUserEmail != null && !currentUserEmail.trim().isEmpty() && "Customer".equals(currentUserType)) { %>
                             <form class="review-form" method="post" action="sproutscout-vendor-home.jsp">
                                 <input type="hidden" name="action" value="submitReview">
                                 <input type="hidden" name="vendor" value="<%= escapeHtml(selectedVendor) %>">
@@ -216,8 +218,8 @@
                                 <textarea name="content" id="reviewContent" maxlength="1000" required placeholder="Tell other customers about this vendor..."></textarea>
                                 <button type="submit" class="btn-submit">Submit Review</button>
                             </form>
-                        <% } else { %>
-                            <p class="review-login-note">Please log in to write a review.</p>
+                        <% } else if (!isLoggedIn) { %>
+                            <p class="review-login-note">Please log in as a customer to write a review.</p>
                         <% } %>
 
                         <div class="review-list">
@@ -248,10 +250,15 @@
                                         }
                                     }
                                 }
-                                if (!hasReviews) {
+                                if (!hasReviews && "Customer".equals(currentUserType)) {
                             %>
-                                <p class="no-reviews">No reviews yet. Be the first to review this vendor.</p>
-                            <% } %>
+                                <p class="no-reviews">No reviews yet. Be the first to review this vendor. </p>
+                            <% } 
+                                else if (!hasReviews && !"Customer".equals(currentUserType)) {
+                            %>
+                                    <p class="no-reviews">No reviews yet. Please log in as a Customer to leave a review. </p>
+                                <% }
+                                %>
                         </div>
                     </section>
         <%

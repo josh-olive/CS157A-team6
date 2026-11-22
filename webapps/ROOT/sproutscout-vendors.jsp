@@ -84,7 +84,7 @@
             
             String dbUrl = "jdbc:mysql://localhost:3306/sproutscout?autoReconnect=true&useSSL=false";
             String dbUser = "root";
-            String dbPass = "database1234";
+            String dbPass = System.getenv("DB_PASSWORD");
 
             Connection con = null;
             PreparedStatement eventStmt = null;
@@ -100,13 +100,15 @@
                 Class.forName("com.mysql.cj.jdbc.Driver");
                 con = DriverManager.getConnection(dbUrl, dbUser, dbPass);
 
-                String customerEmail = (String) session.getAttribute("userEmail");
+                String currentUserEmail = (String) session.getAttribute("userEmail");
+                String currentUserType = (String) session.getAttribute("userType");
+                boolean isLoggedIn = (currentUserEmail != null && !currentUserEmail.trim().isEmpty());
 
                 // Handle vendor review submissions on this same JSP page.
                 if ("submitReview".equals(request.getParameter("action")) &&
                     "POST".equalsIgnoreCase(request.getMethod())) {
 
-                    if (customerEmail == null || customerEmail.trim().isEmpty()) {
+                    if (!isLoggedIn || !"Customer".equals(currentUserType)) {
                         reviewMessage = "Please log in as a customer before submitting a review.";
                     } else if (selectedVendor == null || selectedVendor.trim().isEmpty()) {
                         reviewMessage = "A vendor must be selected before submitting a review.";
@@ -160,7 +162,7 @@
 
                                         String writesSql = "INSERT INTO sproutscout.writes (CustomerEmail, ReviewId, VendorEmail) VALUES (?, ?, ?)";
                                         try (PreparedStatement writesStmt = con.prepareStatement(writesSql)) {
-                                            writesStmt.setString(1, customerEmail);
+                                            writesStmt.setString(1, currentUserEmail);
                                             writesStmt.setInt(2, nextReviewId);
                                             writesStmt.setString(3, vendorEmail);
                                             writesStmt.executeUpdate();
@@ -424,7 +426,7 @@
                                 </div>
                             <% } %>
 
-                            <% if (customerEmail != null && !customerEmail.trim().isEmpty()) { %>
+                            <% if (isLoggedIn && "Customer".equals(currentUserType)) { %>
                                 <form class="review-form" method="post" action="sproutscout-vendors.jsp">
                                     <input type="hidden" name="action" value="submitReview">
                                     <input type="hidden" name="id" value="<%= escapeHtml(eventIdParam) %>">
@@ -447,7 +449,7 @@
                                     <button type="submit" class="btn-submit">Submit Review</button>
                                 </form>
                             <% } else { %>
-                                <p class="review-login-note">Please log in to write a review.</p>
+                                <p class="review-login-note">Please log in as a Customer to write a review.</p>
                             <% } %>
 
                             <div class="review-list">

@@ -46,16 +46,16 @@
                     <span class="nav-user-email" style="font-size: 0.9rem;"><%= navbarUserEmail %></span>
                     
                     <% if ("Vendor".equals(navbarUserType)) { %>
-                        <span class="user-type">Vendor View</span>
+                        <span class="user-type">Vendor</span>
                     <% } else if ("Supplier".equals(navbarUserType)) { %>
-                        <span class="user-type">Supplier View</span>
+                        <span class="user-type">Supplier</span>
                     <% } else { %>
-                        <span class="user-type">Customer View</span>
+                        <span class="user-type">Customer</span>
                     <% } %>
                 </div>
             
                 <form action="sproutscout-auth.jsp?action=logout" method="post" style="margin: 0; display: inline;">
-                    <button type="submit" class="logout-nav-btn">Logout</button>
+                    <button type="submit" class="login-nav-btn ">Logout</button>
                 </form>
             </li>
         <% } %>
