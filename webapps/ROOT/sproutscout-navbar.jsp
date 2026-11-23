@@ -22,21 +22,21 @@
                 <!-- Vendor Nav Links -->
                 <li><a href="sproutscout-home.jsp">Markets</a></li>
                 <li><a href="sproutscout-all-suppliers.jsp">Suppliers</a></li>
-                <li><a href="sproutscout-products.jsp">My Products</a></li>
+                <li><a href="sproutscout-vendor-storefront.jsp">My Storefront</a></li>
                 <li><a href="sproutscout-about.jsp">About Us</a></li>
 
             <% } else if ("Supplier".equals(navbarUserType)) { %>
                 <!-- Supplier Nav Links -->
                 <li><a href="sproutscout-home.jsp">Markets</a></li>
                 <li><a href="sproutscout-all-vendors.jsp">Vendors</a></li>
-                <li><a href="sproutscout-catalog.jsp">My Catalog</a></li>
+                <li><a href="sproutscout-supplier-catalog.jsp">My Catalog</a></li>
                 <li><a href="sproutscout-about.jsp">About Us</a></li>
 
             <% } else { %>
                 <!-- Customer Nav Links -->
                 <li><a href="sproutscout-home.jsp">Markets</a></li>
                 <li><a href="sproutscout-all-vendors.jsp">Vendors</a></li>
-                <li><a href="sproutscout-reviews.jsp">My Reviews</a></li>
+                <li><a href="sproutscout-customer-reviews.jsp">My Reviews</a></li>
                 <li><a href="sproutscout-about.jsp">About Us</a></li>
             <% } %>
             

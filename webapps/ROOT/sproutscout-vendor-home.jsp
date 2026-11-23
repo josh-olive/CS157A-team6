@@ -139,6 +139,8 @@
         %>
                     <% if (returnEventId != null && !returnEventId.trim().isEmpty()) { %>
                         <a href="sproutscout-vendors.jsp?id=<%= escapeHtml(returnEventId) %>" class="back-btn">&larr; Back to Market</a>
+                    <% } else if ("Vendor".equals(currentUserType)) { %>
+                        <a href="sproutscout-vendor-storefront.jsp" class="back-btn">&larr; Edit Storefront</a>
                     <% } else { %>
                         <a href="sproutscout-all-vendors.jsp" class="back-btn">&larr; Back to All Vendors</a>
                     <% } %>
