@@ -68,7 +68,7 @@ body {
 }
 
 .login-nav-btn:hover {
-    background-color: #80d197 !important;
+    background-color: #1b4326 !important;
     color: white !important;
 }
 
@@ -540,6 +540,59 @@ body {
     margin-bottom: 10px;
 }
 
+/* --- Section Header Row & Date Filter Dropdown --- */
+.section-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    border-bottom: 2px solid #d4ede1;
+    padding-bottom: 8px;
+    margin-bottom: 20px;
+}
+
+.section-header-row .section-heading {
+    margin: 0;
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.market-filter-group {
+    display: flex;
+    align-items: center;
+}
+
+.market-filter-select {
+    padding: 8px 14px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #2e6f40;
+    background-color: #ffffff;
+    border: 2px solid #c8e6c9;
+    border-radius: 8px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.market-filter-select:hover,
+.market-filter-select:focus {
+    border-color: #4CAF50;
+    box-shadow: 0 2px 6px rgba(76, 175, 80, 0.15);
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 /* --- Market Details Banner --- */
 .market-banner {
     background: #ffffff;
@@ -598,7 +651,7 @@ body {
     white-space: nowrap;
 }
 
-/* --- Vendor Attendance Card Styling --- */
+/* Vendor Attendance Card */
 .market-card.attending-market-card {
     border: 3px solid #2e6f40 !important;
     background-color: #f0f7f2 !important;
@@ -606,7 +659,6 @@ body {
     transform: translateY(-2px);
 }
 
-/* Polished Attending Badge */
 .attending-badge {
     color: #2e6f40;
     padding: 2px 6px;
@@ -640,7 +692,49 @@ body {
 }
 
 .btn-attend-inline:hover {
-    background-color: #2d6a4f;
+    background-color: #1b4326;
+    transform: translateY(-1px);
+}
+
+/* Hover-to-Swap Attending Badge with Cancel Button */
+.attending-hover-box {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.attending-hover-box .cancel-attend-form {
+    display: none;
+    margin: 0;
+}
+
+.attending-hover-box:hover .attending-badge,
+.attending-hover-box:focus-within .attending-badge {
+    display: none;
+}
+
+.attending-hover-box:hover .cancel-attend-form,
+.attending-hover-box:focus-within .cancel-attend-form {
+    display: inline-flex;
+    align-items: center;
+}
+
+.btn-cancel-attend {
+    background-color: #c0392b;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin: 0;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+.btn-cancel-attend:hover {
+    background-color: #962d22;
     transform: translateY(-1px);
 }
 

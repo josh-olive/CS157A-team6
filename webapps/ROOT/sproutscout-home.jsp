@@ -103,7 +103,17 @@
 
         <!-- Markets Grid Container -->
         <div class="market-grid-container" id="marketsSection">
-            <h2 class="section-heading">Available Farmers Markets</h2>
+            <div class="section-header-row">
+                <h2 class="section-heading">Available Farmers Markets</h2>
+                <div class="market-filter-group">
+                    <label for="dateFilterSelect" class="sr-only">Filter markets by date</label>
+                    <select id="dateFilterSelect" class="market-filter-select" onchange="filterMarkets()">
+                        <option value="all" selected>All Markets</option>
+                        <option value="upcoming">Upcoming</option>
+                        <option value="past">Past</option>
+                    </select>
+                </div>
+            </div>
 
             <ul class="market-grid" id="marketList">
                 <%
@@ -118,11 +128,7 @@
                     try {
                         Class.forName("com.mysql.cj.jdbc.Driver");
                         con = DriverManager.getConnection(dbUrl, dbUser, dbPass);
-                        stmt = con.createStatement();
 
-                        rs = stmt.executeQuery("SELECT EventId, Name, Address, `Date/Time` FROM sproutscout.event");
-
-                        boolean hasResults = false;
                         boolean isVendor = "Vendor".equals(homeUserType);
                         String currentVendorName = null;
 
@@ -137,6 +143,52 @@
                                 }
                             }
                         }
+
+                        if ("POST".equalsIgnoreCase(request.getMethod()) && isVendor && currentVendorName != null) {
+                            String action = request.getParameter("action");
+                            String eventIdParam = request.getParameter("eventId");
+                            if (eventIdParam != null && !eventIdParam.trim().isEmpty()) {
+                                int targetEventId = Integer.parseInt(eventIdParam);
+                                if ("attendMarket".equals(action)) {
+                                    String checkAttendSql = "SELECT 1 FROM sproutscout.attends WHERE EventID = ? AND VendorName = ?";
+                                    boolean alreadyAttending = false;
+                                    try (PreparedStatement checkStmt = con.prepareStatement(checkAttendSql)) {
+                                        checkStmt.setInt(1, targetEventId);
+                                        checkStmt.setString(2, currentVendorName);
+                                        try (ResultSet checkRs = checkStmt.executeQuery()) {
+                                            alreadyAttending = checkRs.next();
+                                        }
+                                    }
+                                    if (!alreadyAttending) {
+                                        // Mark vendor market attendance
+                                        String insertAttendSql = "INSERT INTO sproutscout.attends (EventID, VendorName) VALUES (?, ?)";
+                                        try (PreparedStatement insertStmt = con.prepareStatement(insertAttendSql)) {
+                                            insertStmt.setInt(1, targetEventId);
+                                            insertStmt.setString(2, currentVendorName);
+                                            insertStmt.executeUpdate();
+                                        }
+                                    }
+                                    response.sendRedirect("sproutscout-home.jsp");
+                                    return;
+                                } else if ("cancelAttendance".equals(action)) {
+                                    // Cancel vendor market attendance
+                                    String deleteAttendSql = "DELETE FROM sproutscout.attends WHERE EventID = ? AND VendorName = ?";
+                                    try (PreparedStatement deleteStmt = con.prepareStatement(deleteAttendSql)) {
+                                        deleteStmt.setInt(1, targetEventId);
+                                        deleteStmt.setString(2, currentVendorName);
+                                        deleteStmt.executeUpdate();
+                                    }
+                                    response.sendRedirect("sproutscout-home.jsp");
+                                    return;
+                                }
+                            }
+                        }
+
+                        stmt = con.createStatement();
+
+                        rs = stmt.executeQuery("SELECT EventId, Name, Address, `Date/Time` FROM sproutscout.event");
+
+                        boolean hasResults = false;
                         
                         while(rs.next()) {
                             hasResults = true;
@@ -145,6 +197,16 @@
                             String address = rs.getString("Address");
                             String dateTime = rs.getString("Date/Time");
                             double marketAverageRating = getMarketAverageRating(con, String.valueOf(eventId));
+
+                            long eventEpochMs = 0L;
+                            boolean hasValidDate = false;
+                            try {
+                                Timestamp ts = rs.getTimestamp("Date/Time");
+                                if (ts != null) {
+                                    eventEpochMs = ts.getTime();
+                                    hasValidDate = true;
+                                }
+                            } catch (Exception ignored) {}
 
                             boolean isAttending = false;
                             if (isVendor && currentVendorName != null) {
@@ -160,7 +222,7 @@
                                 }
                             }
                 %>
-                            <li class="market-card <%= (isVendor && isAttending) ? "attending-market-card" : "" %>">
+                            <li class="market-card <%= (isVendor && isAttending) ? "attending-market-card" : "" %>" data-event-time="<%= hasValidDate ? eventEpochMs : "" %>">
                                 <div class="market-link">
                                     <div class="card-header">
                                         <h3 class="market-name">
@@ -183,9 +245,17 @@
                             
                                     <% if ("Vendor".equals(homeUserType)) { %>
                                         <% if (isAttending) { %>
-                                            <span class="attending-badge">✓ Attending</span>
+                                            <div class="attending-hover-box">
+                                                <span class="attending-badge">✓ Attending</span>
+                                                <form action="sproutscout-home.jsp" method="post" class="cancel-attend-form">
+                                                    <input type="hidden" name="action" value="cancelAttendance" />
+                                                    <input type="hidden" name="eventId" value="<%= eventId %>" />
+                                                    <button type="submit" class="btn-cancel-attend">Cancel Attendance</button>
+                                                </form>
+                                            </div>
                                         <% } else { %>
-                                            <form action="attendMarket" method="post" class="attend-form">
+                                            <form action="sproutscout-home.jsp" method="post" class="attend-form">
+                                                <input type="hidden" name="action" value="attendMarket" />
                                                 <input type="hidden" name="eventId" value="<%= eventId %>" />
                                                 <button type="submit" class="btn-attend-inline">Attend Market</button>
                                             </form>
@@ -222,7 +292,7 @@
         <p>&copy; 2026 SproutScout. Connecting communities with local farmers markets.</p>
     </footer>
 
-    <!-- Login Box popup & Live Market Search Script -->
+    <!-- Login Box popup & Live Market Search Script & Market Filtering -->
     <script>
         function openLoginModal() {
             document.getElementById('loginModal').style.display = 'flex';
@@ -242,15 +312,27 @@
         function filterMarkets() {
             var input = document.getElementById("searchInput");
             var filter = input.value.toLowerCase();
+            var dateFilter = document.getElementById("dateFilterSelect").value;
             var ul = document.getElementById("marketList");
             var li = ul.getElementsByClassName("market-card");
+            var now = Date.now();
 
             for (var i = 0; i < li.length; i++) {
                 var nameEl = li[i].getElementsByClassName("market-name")[0];
                 var addrEl = li[i].getElementsByClassName("market-address")[0];
                 var textValue = (nameEl.textContent || nameEl.innerText) + " " + (addrEl.textContent || addrEl.innerText);
-                
-                if (textValue.toLowerCase().indexOf(filter) > -1) {
+                var matchesText = textValue.toLowerCase().indexOf(filter) > -1;
+
+                var rawTime = li[i].getAttribute("data-event-time");
+                var matchesDate = true;
+
+                if (dateFilter === "upcoming") {
+                    matchesDate = rawTime !== "" && Number(rawTime) >= now;
+                } else if (dateFilter === "past") {
+                    matchesDate = rawTime !== "" && Number(rawTime) < now;
+                }
+
+                if (matchesText && matchesDate) {
                     li[i].style.display = "";
                 } else {
                     li[i].style.display = "none";
