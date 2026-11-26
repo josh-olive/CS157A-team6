@@ -23,6 +23,7 @@
                 <li><a href="sproutscout-home.jsp">Markets</a></li>
                 <li><a href="sproutscout-all-suppliers.jsp">Suppliers</a></li>
                 <li><a href="sproutscout-vendor-storefront.jsp">My Storefront</a></li>
+                <li><a href="sproutscout-supplier-portal.jsp">Requests</a></li>
                 <li><a href="sproutscout-about.jsp">About Us</a></li>
 
             <% } else if ("Supplier".equals(navbarUserType)) { %>
@@ -30,6 +31,7 @@
                 <li><a href="sproutscout-home.jsp">Markets</a></li>
                 <li><a href="sproutscout-all-vendors.jsp">Vendors</a></li>
                 <li><a href="sproutscout-supplier-catalog.jsp">My Catalog</a></li>
+                <li><a href="sproutscout-supplier-portal.jsp">Requests</a></li>
                 <li><a href="sproutscout-about.jsp">About Us</a></li>
 
             <% } else { %>
