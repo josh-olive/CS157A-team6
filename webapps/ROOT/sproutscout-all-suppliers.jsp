@@ -88,11 +88,13 @@
                             String supplierEmail = rs.getString("SupplierEmail");
                 %>
                             <li class="vendor-card">
+                                <a href="sproutscout-supplier-home.jsp?supplier=<%= java.net.URLEncoder.encode(supplierEmail, "UTF-8") %>" class="vendor-card-link">
                                 <span class="vendor-type-badge">&#128278; Wholesale Supplier</span>
                                 <h3 class="vendor-name"><%= escapeHtml(name) %></h3>
                                 <div class="vendor-email">
                                     <strong>Contact:</strong> <%= escapeHtml(supplierEmail) %>
                                 </div>
+                                </a>
                             </li>
                 <%
                         }

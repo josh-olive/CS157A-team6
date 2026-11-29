@@ -2,6 +2,26 @@
 <%@ page import="java.sql.*" %>
 <%@ page import="java.util.List" %>
 <%@ page import="java.util.ArrayList" %>
+<%!
+    private void ensureSupplierFeatureTables(Connection con) throws SQLException {
+        try (Statement stmt = con.createStatement()) {
+            stmt.executeUpdate("CREATE TABLE IF NOT EXISTS sproutscout.supplier_catalog (" +
+                "SupplierEmail VARCHAR(255) NOT NULL, ProductID INT NOT NULL, SupplierDescription VARCHAR(1000), " +
+                "Price DECIMAL(10,2) NOT NULL DEFAULT 0.00, MinimumOrderQuantity INT NOT NULL DEFAULT 1, " +
+                "Quantity INT NOT NULL DEFAULT 0, RestockThreshold INT NOT NULL DEFAULT 0, " +
+                "Status VARCHAR(30) NOT NULL DEFAULT 'Available', PRIMARY KEY (SupplierEmail, ProductID))");
+            stmt.executeUpdate("CREATE TABLE IF NOT EXISTS sproutscout.supplier_partners (" +
+                "VendorEmail VARCHAR(255) NOT NULL, SupplierEmail VARCHAR(255) NOT NULL, " +
+                "Status VARCHAR(30) NOT NULL DEFAULT 'Pending', AutoResupply BOOLEAN NOT NULL DEFAULT FALSE, " +
+                "ResupplyThreshold INT NOT NULL DEFAULT 0, Frequency VARCHAR(30) NOT NULL DEFAULT 'Monthly', " +
+                "RequestedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (VendorEmail, SupplierEmail))");
+            stmt.executeUpdate("CREATE TABLE IF NOT EXISTS sproutscout.request_schedule (" +
+                "RequestID INT NOT NULL PRIMARY KEY, Frequency VARCHAR(30) NOT NULL DEFAULT 'One-time', " +
+                "AutoResupply BOOLEAN NOT NULL DEFAULT FALSE, ResupplyThreshold INT NOT NULL DEFAULT 0, " +
+                "PartnerRequest BOOLEAN NOT NULL DEFAULT FALSE)");
+        }
+    }
+%>
 <!DOCTYPE html>
 <html>
 <head>
@@ -61,6 +81,7 @@
         try {
             Class.forName("com.mysql.cj.jdbc.Driver");
             con = DriverManager.getConnection(dbUrl, dbUser, dbPass);
+            ensureSupplierFeatureTables(con);
 
             if ("POST".equalsIgnoreCase(request.getMethod())) {
                 String action = request.getParameter("action");
@@ -69,6 +90,9 @@
                     String supplierEmail = request.getParameter("supplierEmail");
                     int productId = Integer.parseInt(request.getParameter("productId"));
                     int quantity = Integer.parseInt(request.getParameter("quantity"));
+                    String frequency = request.getParameter("frequency");
+                    boolean partnerRequest = "true".equals(request.getParameter("partnerRequest"));
+                    int resupplyThreshold = Integer.parseInt(request.getParameter("resupplyThreshold"));
 
                     if (quantity <= 0) {
                         response.sendRedirect("sproutscout-supplier-portal.jsp?err=invalid_qty");
@@ -76,14 +100,28 @@
                     }
 
                     double unitPrice = 0.00;
-                    String priceSql = "SELECT Price FROM sproutscout.stock WHERE ProductID = ? LIMIT 1";
+                    int minimumOrderQuantity = 1;
+                    int availableQuantity = 0;
+                    String catalogStatus = "Available";
+                    String priceSql = "SELECT Price, MinimumOrderQuantity, Quantity, Status " +
+                                      "FROM sproutscout.supplier_catalog WHERE SupplierEmail = ? AND ProductID = ?";
                     try (PreparedStatement ppst = con.prepareStatement(priceSql)) {
-                        ppst.setInt(1, productId);
+                        ppst.setString(1, supplierEmail);
+                        ppst.setInt(2, productId);
                         try (ResultSet prs = ppst.executeQuery()) {
                             if (prs.next()) {
                                 unitPrice = prs.getDouble("Price");
+                                minimumOrderQuantity = prs.getInt("MinimumOrderQuantity");
+                                availableQuantity = prs.getInt("Quantity");
+                                catalogStatus = prs.getString("Status");
                             }
                         }
+                    }
+
+                    if ("Discontinued".equalsIgnoreCase(catalogStatus) || "Out of Stock".equalsIgnoreCase(catalogStatus) ||
+                        quantity < minimumOrderQuantity || quantity > availableQuantity) {
+                        response.sendRedirect("sproutscout-supplier-portal.jsp?err=invalid_order");
+                        return;
                     }
 
                     int nextRequestId = 401;
@@ -110,6 +148,32 @@
                         ipst.executeUpdate();
                     }
 
+                    String scheduleSql = "INSERT INTO sproutscout.request_schedule " +
+                            "(RequestID, Frequency, AutoResupply, ResupplyThreshold, PartnerRequest) VALUES (?, ?, ?, ?, ?)";
+                    try (PreparedStatement scheduleStmt = con.prepareStatement(scheduleSql)) {
+                        scheduleStmt.setInt(1, nextRequestId);
+                        scheduleStmt.setString(2, frequency == null || frequency.trim().isEmpty() ? "One-time" : frequency);
+                        scheduleStmt.setBoolean(3, partnerRequest);
+                        scheduleStmt.setInt(4, Math.max(0, resupplyThreshold));
+                        scheduleStmt.setBoolean(5, partnerRequest);
+                        scheduleStmt.executeUpdate();
+                    }
+
+                    if (partnerRequest) {
+                        String partnerSql = "INSERT INTO sproutscout.supplier_partners " +
+                                "(VendorEmail, SupplierEmail, Status, AutoResupply, ResupplyThreshold, Frequency) " +
+                                "VALUES (?, ?, 'Pending', TRUE, ?, ?) " +
+                                "ON DUPLICATE KEY UPDATE Status = 'Pending', AutoResupply = TRUE, " +
+                                "ResupplyThreshold = VALUES(ResupplyThreshold), Frequency = VALUES(Frequency)";
+                        try (PreparedStatement partnerStmt = con.prepareStatement(partnerSql)) {
+                            partnerStmt.setString(1, portalEmail);
+                            partnerStmt.setString(2, supplierEmail);
+                            partnerStmt.setInt(3, Math.max(0, resupplyThreshold));
+                            partnerStmt.setString(4, frequency == null || frequency.trim().isEmpty() ? "Monthly" : frequency);
+                            partnerStmt.executeUpdate();
+                        }
+                    }
+
                     response.sendRedirect("sproutscout-supplier-portal.jsp?msg=request_sent");
                     return;
 
@@ -128,6 +192,21 @@
                         response.sendRedirect("sproutscout-supplier-portal.jsp?msg=status_updated");
                         return;
                     }
+                } else if ("updatePartnerStatus".equals(action) && isSupplier) {
+                    String vendorEmail = request.getParameter("vendorEmail");
+                    String newStatus = request.getParameter("status");
+                    if ("accepted".equals(newStatus) || "denied".equals(newStatus)) {
+                        String partnerStatusSql = "UPDATE sproutscout.supplier_partners SET Status = ? " +
+                                "WHERE SupplierEmail = ? AND VendorEmail = ?";
+                        try (PreparedStatement partnerStatusStmt = con.prepareStatement(partnerStatusSql)) {
+                            partnerStatusStmt.setString(1, newStatus);
+                            partnerStatusStmt.setString(2, portalEmail);
+                            partnerStatusStmt.setString(3, vendorEmail);
+                            partnerStatusStmt.executeUpdate();
+                        }
+                        response.sendRedirect("sproutscout-supplier-portal.jsp?msg=partner_updated");
+                        return;
+                    }
                 }
             }
 
@@ -135,8 +214,10 @@
             String errParam = request.getParameter("err");
             if ("request_sent".equals(msgParam)) statusMsg = "Supply request submitted.";
             else if ("status_updated".equals(msgParam)) statusMsg = "Request status updated.";
+            else if ("partner_updated".equals(msgParam)) statusMsg = "Partner resupply request updated.";
 
             if ("invalid_qty".equals(errParam)) errorMsg = "Quantity must be greater than 0.";
+            else if ("invalid_order".equals(errParam)) errorMsg = "The requested quantity is below the supplier minimum, above available inventory, or the product is unavailable.";
 
             List<String[]> suppliers = new ArrayList<String[]>();
             try (PreparedStatement spst = con.prepareStatement("SELECT SupplierEmail, Name FROM sproutscout.supplier ORDER BY Name");
@@ -150,12 +231,23 @@
             }
 
             List<String[]> products = new ArrayList<String[]>();
-            String prodListSql = "SELECT a.ProductId, a.Name, a.Description, b.Quantity, b.Price " +
-                                 "FROM sproutscout.product a " +
-                                 "LEFT JOIN sproutscout.stock b ON a.ProductID = b.ProductID " +
-                                 "ORDER BY a.Name";
-            try (PreparedStatement ppst = con.prepareStatement(prodListSql);
-                 ResultSet prs = ppst.executeQuery()) {
+            String prodListSql;
+            if (isSupplier) {
+                prodListSql = "SELECT p.ProductId, p.Name, c.SupplierDescription AS Description, c.Quantity, c.Price " +
+                              "FROM sproutscout.supplier_catalog c " +
+                              "JOIN sproutscout.product p ON c.ProductID = p.ProductID " +
+                              "WHERE c.SupplierEmail = ? ORDER BY p.Name";
+            } else {
+                prodListSql = "SELECT a.ProductId, a.Name, a.Description, b.Quantity, b.Price " +
+                              "FROM sproutscout.product a " +
+                              "LEFT JOIN sproutscout.stock b ON a.ProductID = b.ProductID " +
+                              "ORDER BY a.Name";
+            }
+            try (PreparedStatement ppst = con.prepareStatement(prodListSql)) {
+                if (isSupplier) {
+                    ppst.setString(1, portalEmail);
+                }
+                try (ResultSet prs = ppst.executeQuery()) {
                 while (prs.next()) {
                     int qty = prs.getInt("Quantity");
                     if (prs.wasNull()) {
@@ -172,6 +264,7 @@
                         String.valueOf(qty),
                         String.format("%.2f", price)
                     });
+                }
                 }
             }
     %>
@@ -224,6 +317,25 @@
                             <input type="number" id="quantity" name="quantity" min="1" value="20" required />
                         </div>
 
+                        <div class="form-row">
+                            <label for="frequency">Request frequency</label>
+                            <select id="frequency" name="frequency" required>
+                                <option value="One-time">One-time</option>
+                                <option value="Weekly">Weekly</option>
+                                <option value="Biweekly">Biweekly</option>
+                                <option value="Monthly">Monthly</option>
+                            </select>
+                        </div>
+
+                        <div class="form-row">
+                            <label for="resupplyThreshold">Automatic resupply threshold</label>
+                            <input type="number" id="resupplyThreshold" name="resupplyThreshold" min="0" value="0" required />
+                        </div>
+
+                        <div class="form-row">
+                            <label><input type="checkbox" name="partnerRequest" value="true" /> Send partner request for automated resupply</label>
+                        </div>
+
                         <button type="submit" class="btn">Send Request</button>
                     </form>
                 </div>
@@ -239,16 +351,19 @@
                         <th>Quantity</th>
                         <th>Price</th>
                         <th>Date/Time</th>
+                        <th>Frequency</th>
+                        <th>Auto Resupply</th>
                         <th>Status</th>
                     </tr>
                 </thead>
                 <tbody>
                     <%
                         String vReqSql = "SELECT a.RequestID, b.Name AS SupplierName, c.Name AS ProductName, " +
-                                         "a.Quantity, a.Price, a.`Date/Time`, a.Status " +
+                                         "a.Quantity, a.Price, a.`Date/Time`, a.Status, d.Frequency, d.AutoResupply " +
                                          "FROM sproutscout.request a " +
                                          "JOIN sproutscout.supplier b ON a.SupplierEmail = b.SupplierEmail " +
                                          "JOIN sproutscout.product c ON a.ProductID = c.ProductID " +
+                                         "LEFT JOIN sproutscout.request_schedule d ON a.RequestID = d.RequestID " +
                                          "WHERE a.VendorEmail = ? ORDER BY a.RequestID DESC";
                         try (PreparedStatement vrpst = con.prepareStatement(vReqSql)) {
                             vrpst.setString(1, portalEmail);
@@ -265,13 +380,15 @@
                                         <td><%= vrrs.getInt("Quantity") %></td>
                                         <td>$<%= String.format("%.2f", vrrs.getDouble("Price")) %></td>
                                         <td><%= vrrs.getString("Date/Time") %></td>
+                                        <td><%= vrrs.getString("Frequency") != null ? vrrs.getString("Frequency") : "One-time" %></td>
+                                        <td><%= vrrs.getBoolean("AutoResupply") ? "Yes" : "No" %></td>
                                         <td><span class="status-badge status-<%= st %>"><%= st %></span></td>
                                     </tr>
                     <%
                                 }
                                 if (!anyVendorReq) {
                     %>
-                                    <tr><td colspan="7">No supply requests submitted yet.</td></tr>
+                                    <tr><td colspan="9">No supply requests submitted yet.</td></tr>
                     <%
                                 }
                             }
@@ -283,6 +400,7 @@
         <% } else if (isSupplier) { %>
             <div class="portal-card">
                 <h3>Available Products</h3>
+                <p><a class="btn" href="sproutscout-supplier-catalog.jsp">Manage Wholesale Catalog & Inventory</a></p>
                 <div class="table-scroll">
                     <table class="data-table">
                         <thead>
@@ -360,6 +478,56 @@
                                 if (!anySupReq) {
                     %>
                                     <tr><td colspan="7">No vendor requests assigned to your supplier account yet.</td></tr>
+                    <%
+                                }
+                            }
+                        }
+                    %>
+                </tbody>
+            </table>
+
+            <h2>Automated Vendor Resupply Partnerships</h2>
+            <table class="data-table">
+                <thead>
+                    <tr><th>Vendor</th><th>Frequency</th><th>Threshold</th><th>Automatic Resupply</th><th>Status</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                    <%
+                        String partnerSql = "SELECT VendorEmail, Status, AutoResupply, ResupplyThreshold, Frequency " +
+                                            "FROM sproutscout.supplier_partners WHERE SupplierEmail = ? ORDER BY RequestedAt DESC";
+                        try (PreparedStatement partnerStmt = con.prepareStatement(partnerSql)) {
+                            partnerStmt.setString(1, portalEmail);
+                            try (ResultSet partnerRs = partnerStmt.executeQuery()) {
+                                boolean hasPartners = false;
+                                while (partnerRs.next()) {
+                                    hasPartners = true;
+                                    String partnerStatus = partnerRs.getString("Status");
+                                    String partnerVendor = partnerRs.getString("VendorEmail");
+                    %>
+                                    <tr>
+                                        <td><%= partnerVendor %></td>
+                                        <td><%= partnerRs.getString("Frequency") %></td>
+                                        <td><%= partnerRs.getInt("ResupplyThreshold") %></td>
+                                        <td><%= partnerRs.getBoolean("AutoResupply") ? "Yes" : "No" %></td>
+                                        <td><span class="status-badge status-<%= partnerStatus.toLowerCase() %>"><%= partnerStatus %></span></td>
+                                        <td>
+                                            <% if ("Pending".equalsIgnoreCase(partnerStatus)) { %>
+                                                <form action="sproutscout-supplier-portal.jsp" method="post" class="inline-form">
+                                                    <input type="hidden" name="action" value="updatePartnerStatus" />
+                                                    <input type="hidden" name="vendorEmail" value="<%= partnerVendor %>" />
+                                                    <select name="status"><option value="accepted">Accept</option><option value="denied">Deny</option></select>
+                                                    <button type="submit" class="btn">Update</button>
+                                                </form>
+                                            <% } else { %>
+                                                <span class="status-badge status-<%= partnerStatus.toLowerCase() %>"><%= partnerStatus %></span>
+                                            <% } %>
+                                        </td>
+                                    </tr>
+                    <%
+                                }
+                                if (!hasPartners) {
+                    %>
+                                    <tr><td colspan="6">No automated resupply partnerships yet.</td></tr>
                     <%
                                 }
                             }
