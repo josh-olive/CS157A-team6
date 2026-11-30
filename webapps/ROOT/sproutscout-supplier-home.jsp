@@ -21,7 +21,6 @@
         .supplier-product h3 { color: #2e6f40; margin-top: 0; }
         .supplier-product p { color: #4a5d4e; line-height: 1.45; }
         .supplier-meta { display: flex; flex-wrap: wrap; gap: 14px; color: #4a5d4e; font-size: .9rem; }
-        .supplier-status { font-weight: bold; color: #2e6f40; }
     </style>
 </head>
 <body>
@@ -35,14 +34,6 @@
             try {
                 Class.forName("com.mysql.cj.jdbc.Driver");
                 try (Connection con = DriverManager.getConnection(dbUrl, dbUser, dbPass)) {
-                    try (Statement setup = con.createStatement()) {
-                        setup.executeUpdate("CREATE TABLE IF NOT EXISTS sproutscout.supplier_catalog (" +
-                            "SupplierEmail VARCHAR(255) NOT NULL, ProductID INT NOT NULL, SupplierDescription VARCHAR(1000), " +
-                            "Price DECIMAL(10,2) NOT NULL DEFAULT 0.00, MinimumOrderQuantity INT NOT NULL DEFAULT 1, " +
-                            "Quantity INT NOT NULL DEFAULT 0, RestockThreshold INT NOT NULL DEFAULT 0, " +
-                            "Status VARCHAR(30) NOT NULL DEFAULT 'Available', PRIMARY KEY (SupplierEmail, ProductID))");
-                    }
-
                     String supplierName = null;
                     String supplierSql = "SELECT Name FROM sproutscout.supplier WHERE SupplierEmail = ?";
                     try (PreparedStatement supplierStmt = con.prepareStatement(supplierSql)) {
@@ -66,10 +57,11 @@
                         <h2 class="section-heading">Products Available to Vendors</h2>
                         <div class="supplier-product-grid">
                             <%
-                                String catalogSql = "SELECT p.Name, c.SupplierDescription, c.Price, c.MinimumOrderQuantity, c.Quantity, c.Status " +
-                                                    "FROM sproutscout.supplier_catalog c " +
-                                                    "JOIN sproutscout.product p ON c.ProductID = p.ProductID " +
-                                                    "WHERE c.SupplierEmail = ? ORDER BY p.Name";
+                                String catalogSql = "SELECT p.Name, p.Description, st.Price, st.Quantity " +
+                                                    "FROM sproutscout.supplier s JOIN sproutscout.inventory i ON s.InventoryId = i.InventoryId " +
+                                                    "JOIN sproutscout.stock st ON i.InventoryId = st.InventoryId " +
+                                                    "JOIN sproutscout.product p ON st.ProductID = p.ProductID " +
+                                                    "WHERE s.SupplierEmail = ? ORDER BY p.Name";
                                 try (PreparedStatement catalogStmt = con.prepareStatement(catalogSql)) {
                                     catalogStmt.setString(1, supplierEmail);
                                     try (ResultSet catalogRs = catalogStmt.executeQuery()) {
@@ -79,12 +71,10 @@
                             %>
                                             <article class="supplier-product">
                                                 <h3><%= escapeHtml(catalogRs.getString("Name")) %></h3>
-                                                <p><%= escapeHtml(catalogRs.getString("SupplierDescription")) %></p>
+                                                <p><%= escapeHtml(catalogRs.getString("Description")) %></p>
                                                 <div class="supplier-meta">
                                                     <span><strong>Price:</strong> $<%= String.format("%.2f", catalogRs.getDouble("Price")) %></span>
-                                                    <span><strong>Minimum:</strong> <%= catalogRs.getInt("MinimumOrderQuantity") %></span>
                                                     <span><strong>Available:</strong> <%= catalogRs.getInt("Quantity") %></span>
-                                                    <span class="supplier-status"><%= escapeHtml(catalogRs.getString("Status")) %></span>
                                                 </div>
                                             </article>
                             <%

@@ -260,8 +260,6 @@
                                                 <button type="submit" class="btn-attend-inline">Attend Market</button>
                                             </form>
                                         <% } %>
-                                    <% } else if ("Supplier".equals(homeUserType)) { %>
-                                        <span style="font-size: 0.8rem; color: #1a4329; font-weight: 600;">View Supplier Logistics</span>
                                     <% } else if ("Customer".equals(homeUserType)) { %>
                                         <span style="font-size: 0.8rem; color: #1a4329; font-weight: 600;">Open to Public</span>
                                     <% } %>

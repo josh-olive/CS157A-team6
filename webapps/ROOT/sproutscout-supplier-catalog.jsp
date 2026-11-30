@@ -8,24 +8,6 @@
                     .replace("'", "&#39;");
     }
 
-    private void ensureSupplierFeatureTables(Connection con) throws SQLException {
-        try (Statement stmt = con.createStatement()) {
-            stmt.executeUpdate("CREATE TABLE IF NOT EXISTS sproutscout.supplier_catalog (" +
-                "SupplierEmail VARCHAR(255) NOT NULL, ProductID INT NOT NULL, SupplierDescription VARCHAR(1000), " +
-                "Price DECIMAL(10,2) NOT NULL DEFAULT 0.00, MinimumOrderQuantity INT NOT NULL DEFAULT 1, " +
-                "Quantity INT NOT NULL DEFAULT 0, RestockThreshold INT NOT NULL DEFAULT 0, " +
-                "Status VARCHAR(30) NOT NULL DEFAULT 'Available', PRIMARY KEY (SupplierEmail, ProductID))");
-            stmt.executeUpdate("CREATE TABLE IF NOT EXISTS sproutscout.supplier_partners (" +
-                "VendorEmail VARCHAR(255) NOT NULL, SupplierEmail VARCHAR(255) NOT NULL, " +
-                "Status VARCHAR(30) NOT NULL DEFAULT 'Pending', AutoResupply BOOLEAN NOT NULL DEFAULT FALSE, " +
-                "ResupplyThreshold INT NOT NULL DEFAULT 0, Frequency VARCHAR(30) NOT NULL DEFAULT 'Monthly', " +
-                "RequestedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (VendorEmail, SupplierEmail))");
-            stmt.executeUpdate("CREATE TABLE IF NOT EXISTS sproutscout.request_schedule (" +
-                "RequestID INT NOT NULL PRIMARY KEY, Frequency VARCHAR(30) NOT NULL DEFAULT 'One-time', " +
-                "AutoResupply BOOLEAN NOT NULL DEFAULT FALSE, ResupplyThreshold INT NOT NULL DEFAULT 0, " +
-                "PartnerRequest BOOLEAN NOT NULL DEFAULT FALSE)");
-        }
-    }
 %>
 <!DOCTYPE html>
 <html>
@@ -70,21 +52,16 @@
 
             Class.forName("com.mysql.cj.jdbc.Driver");
             try (Connection con = DriverManager.getConnection(dbUrl, dbUser, dbPass)) {
-                ensureSupplierFeatureTables(con);
                 String action = request.getParameter("action");
 
                 if ("saveCatalog".equals(action) && "POST".equalsIgnoreCase(request.getMethod())) {
                     String productName = request.getParameter("productName");
                     String description = request.getParameter("description");
                     double price = Double.parseDouble(request.getParameter("price"));
-                    int minimumOrderQuantity = Integer.parseInt(request.getParameter("minimumOrderQuantity"));
                     int quantity = Integer.parseInt(request.getParameter("quantity"));
-                    int restockThreshold = Integer.parseInt(request.getParameter("restockThreshold"));
-                    String status = request.getParameter("status");
 
-                    if (productName == null || productName.trim().isEmpty() || price < 0 ||
-                        minimumOrderQuantity < 1 || quantity < 0 || restockThreshold < 0) {
-                        error = "Enter valid product, price, quantity, and threshold values.";
+                    if (productName == null || productName.trim().isEmpty() || price < 0 || quantity < 0) {
+                        error = "Enter valid product, price, and quantity values.";
                     } else {
                         int productId = 0;
                         String findProductSql = "SELECT ProductID FROM sproutscout.product WHERE Name = ?";
@@ -119,28 +96,36 @@
                             }
                         }
 
-                        String catalogSql = "INSERT INTO sproutscout.supplier_catalog " +
-                            "(SupplierEmail, ProductID, SupplierDescription, Price, MinimumOrderQuantity, Quantity, RestockThreshold, Status) " +
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
-                            "ON DUPLICATE KEY UPDATE SupplierDescription = VALUES(SupplierDescription), Price = VALUES(Price), " +
-                            "MinimumOrderQuantity = VALUES(MinimumOrderQuantity), Quantity = VALUES(Quantity), " +
-                            "RestockThreshold = VALUES(RestockThreshold), Status = VALUES(Status)";
-                        try (PreparedStatement catalogStmt = con.prepareStatement(catalogSql)) {
-                            catalogStmt.setString(1, supplierEmail);
-                            catalogStmt.setInt(2, productId);
-                            catalogStmt.setString(3, description);
-                            catalogStmt.setDouble(4, price);
-                            catalogStmt.setInt(5, minimumOrderQuantity);
-                            catalogStmt.setInt(6, quantity);
-                            catalogStmt.setInt(7, restockThreshold);
-                            catalogStmt.setString(8, status);
-                            catalogStmt.executeUpdate();
+                        int inventoryId = 0;
+                        String inventorySql = "SELECT InventoryId FROM sproutscout.supplier WHERE SupplierEmail = ?";
+                        try (PreparedStatement inventoryStmt = con.prepareStatement(inventorySql)) {
+                            inventoryStmt.setString(1, supplierEmail);
+                            try (ResultSet inventoryRs = inventoryStmt.executeQuery()) {
+                                if (inventoryRs.next()) inventoryId = inventoryRs.getInt("InventoryId");
+                            }
                         }
-                        message = "Catalog and inventory updated.";
+                        if (inventoryId == 0) {
+                            error = "This supplier does not have an inventory assigned.";
+                        } else {
+                            String stockSql = "INSERT INTO sproutscout.stock (InventoryId, ProductId, Price, Quantity) VALUES (?, ?, ?, ?) " +
+                                              "ON DUPLICATE KEY UPDATE Price = VALUES(Price), Quantity = VALUES(Quantity)";
+                            try (PreparedStatement stockStmt = con.prepareStatement(stockSql)) {
+                                stockStmt.setInt(1, inventoryId);
+                                stockStmt.setInt(2, productId);
+                                stockStmt.setDouble(3, price);
+                                stockStmt.setInt(4, quantity);
+                                stockStmt.executeUpdate();
+                            }
+                            try (PreparedStatement lastUpdated = con.prepareStatement("UPDATE sproutscout.inventory SET LastUpdated = CURDATE() WHERE InventoryId = ?")) {
+                                lastUpdated.setInt(1, inventoryId);
+                                lastUpdated.executeUpdate();
+                            }
+                            message = "Catalog and inventory updated.";
+                        }
                     }
                 } else if ("deleteCatalog".equals(action) && "POST".equalsIgnoreCase(request.getMethod())) {
                     int productId = Integer.parseInt(request.getParameter("productId"));
-                    String deleteSql = "DELETE FROM sproutscout.supplier_catalog WHERE SupplierEmail = ? AND ProductID = ?";
+                    String deleteSql = "DELETE st FROM sproutscout.stock st JOIN sproutscout.supplier s ON st.InventoryId = s.InventoryId WHERE s.SupplierEmail = ? AND st.ProductID = ?";
                     try (PreparedStatement deleteStmt = con.prepareStatement(deleteSql)) {
                         deleteStmt.setString(1, supplierEmail);
                         deleteStmt.setInt(2, productId);
@@ -150,7 +135,7 @@
                 }
         %>
         <h1 class="title">Wholesale Catalog Management</h1>
-        <p class="subtitle">Manage products, prices, minimum orders, inventory, and restock status for vendors.</p>
+        <p class="subtitle">Manage the products, prices, descriptions, and inventory available to vendors.</p>
 
         <% if (message != null) { %><div class="banner-msg"><%= escapeHtml(message) %></div><% } %>
         <% if (error != null) { %><div class="banner-err"><%= escapeHtml(error) %></div><% } %>
@@ -161,10 +146,7 @@
                 <input type="hidden" name="action" value="saveCatalog">
                 <label>Product name<input name="productName" required></label>
                 <label>Wholesale price<input type="number" name="price" min="0" step="0.01" required></label>
-                <label>Minimum order quantity<input type="number" name="minimumOrderQuantity" min="1" value="1" required></label>
                 <label>Current quantity<input type="number" name="quantity" min="0" value="0" required></label>
-                <label>Restock threshold<input type="number" name="restockThreshold" min="0" value="0" required></label>
-                <label>Status<select name="status"><option>Available</option><option>Low Stock</option><option>Out of Stock</option><option>Discontinued</option></select></label>
                 <label class="catalog-wide">Product specifications/details<textarea name="description" required></textarea></label>
                 <button class="btn" type="submit">Save Catalog Product</button>
             </form>
@@ -173,12 +155,14 @@
         <div class="catalog-card">
             <h2>Inventory Tracking</h2>
             <table class="catalog-table">
-                <thead><tr><th>Product</th><th>Details</th><th>Price</th><th>Minimum Order</th><th>Quantity</th><th>Restock At</th><th>Status</th><th>Action</th></tr></thead>
+                <thead><tr><th>Product</th><th>Details</th><th>Price</th><th>Quantity</th><th>Action</th></tr></thead>
                 <tbody>
                 <%
-                    String listSql = "SELECT c.ProductID, p.Name, c.SupplierDescription, c.Price, c.MinimumOrderQuantity, c.Quantity, c.RestockThreshold, c.Status " +
-                                     "FROM sproutscout.supplier_catalog c JOIN sproutscout.product p ON c.ProductID = p.ProductID " +
-                                     "WHERE c.SupplierEmail = ? ORDER BY p.Name";
+                    String listSql = "SELECT p.ProductID, p.Name, p.Description, st.Price, st.Quantity " +
+                                     "FROM sproutscout.supplier s JOIN sproutscout.inventory i ON s.InventoryId = i.InventoryId " +
+                                     "JOIN sproutscout.stock st ON i.InventoryId = st.InventoryId " +
+                                     "JOIN sproutscout.product p ON st.ProductID = p.ProductID " +
+                                     "WHERE s.SupplierEmail = ? ORDER BY p.Name";
                     try (PreparedStatement listStmt = con.prepareStatement(listSql)) {
                         listStmt.setString(1, supplierEmail);
                         try (ResultSet catalogRs = listStmt.executeQuery()) {
@@ -190,21 +174,18 @@
                                 <form action="sproutscout-supplier-catalog.jsp" method="post">
                                 <input type="hidden" name="action" value="saveCatalog">
                                 <td><input name="productName" value="<%= escapeHtml(catalogRs.getString("Name")) %>" required></td>
-                                <td><textarea name="description" required><%= escapeHtml(catalogRs.getString("SupplierDescription")) %></textarea></td>
+                                <td><textarea name="description" required><%= escapeHtml(catalogRs.getString("Description")) %></textarea></td>
                                 <td><input type="number" name="price" min="0" step="0.01" value="<%= catalogRs.getDouble("Price") %>" required></td>
-                                <td><input type="number" name="minimumOrderQuantity" min="1" value="<%= catalogRs.getInt("MinimumOrderQuantity") %>" required></td>
                                 <td><input type="number" name="quantity" min="0" value="<%= catalogRs.getInt("Quantity") %>" required></td>
-                                <td><input type="number" name="restockThreshold" min="0" value="<%= catalogRs.getInt("RestockThreshold") %>" required></td>
-                                <td><select name="status"><option <%= "Available".equals(catalogRs.getString("Status")) ? "selected" : "" %>>Available</option><option <%= "Low Stock".equals(catalogRs.getString("Status")) ? "selected" : "" %>>Low Stock</option><option <%= "Out of Stock".equals(catalogRs.getString("Status")) ? "selected" : "" %>>Out of Stock</option><option <%= "Discontinued".equals(catalogRs.getString("Status")) ? "selected" : "" %>>Discontinued</option></select></td>
                                 <td class="catalog-actions"><button class="save" type="submit">Save</button></td>
                                 </form>
                             </tr>
-                            <tr><td colspan="8"><form action="sproutscout-supplier-catalog.jsp" method="post"><input type="hidden" name="action" value="deleteCatalog"><input type="hidden" name="productId" value="<%= catalogRs.getInt("ProductID") %>"><button class="delete" type="submit">Remove <%= escapeHtml(catalogRs.getString("Name")) %></button></form></td></tr>
+                            <tr><td colspan="5"><form action="sproutscout-supplier-catalog.jsp" method="post"><input type="hidden" name="action" value="deleteCatalog"><input type="hidden" name="productId" value="<%= catalogRs.getInt("ProductID") %>"><button class="delete" type="submit">Remove <%= escapeHtml(catalogRs.getString("Name")) %></button></form></td></tr>
                 <%
                             }
                             if (!hasRows) {
                 %>
-                            <tr><td colspan="8">No catalog products yet.</td></tr>
+                            <tr><td colspan="5">No catalog products yet.</td></tr>
                 <%
                             }
                         }
