@@ -107,14 +107,27 @@
                         if (inventoryId == 0) {
                             error = "This supplier does not have an inventory assigned.";
                         } else {
-                            String stockSql = "INSERT INTO sproutscout.stock (InventoryId, ProductId, Price, Quantity) VALUES (?, ?, ?, ?) " +
-                                              "ON DUPLICATE KEY UPDATE Price = VALUES(Price), Quantity = VALUES(Quantity)";
-                            try (PreparedStatement stockStmt = con.prepareStatement(stockSql)) {
-                                stockStmt.setInt(1, inventoryId);
-                                stockStmt.setInt(2, productId);
-                                stockStmt.setDouble(3, price);
-                                stockStmt.setInt(4, quantity);
-                                stockStmt.executeUpdate();
+                            String updateStockSql = "UPDATE sproutscout.stock SET Price = ?, Quantity = ? " +
+                                                    "WHERE InventoryId = ? AND ProductId = ?";
+                            int rowsUpdated;
+                            try (PreparedStatement updateStock = con.prepareStatement(updateStockSql)) {
+                                updateStock.setDouble(1, price);
+                                updateStock.setInt(2, quantity);
+                                updateStock.setInt(3, inventoryId);
+                                updateStock.setInt(4, productId);
+                                rowsUpdated = updateStock.executeUpdate();
+                            }
+
+                            if (rowsUpdated == 0) {
+                                String insertStockSql = "INSERT INTO sproutscout.stock " +
+                                                        "(InventoryId, ProductId, Price, Quantity) VALUES (?, ?, ?, ?)";
+                                try (PreparedStatement insertStock = con.prepareStatement(insertStockSql)) {
+                                    insertStock.setInt(1, inventoryId);
+                                    insertStock.setInt(2, productId);
+                                    insertStock.setDouble(3, price);
+                                    insertStock.setInt(4, quantity);
+                                    insertStock.executeUpdate();
+                                }
                             }
                             try (PreparedStatement lastUpdated = con.prepareStatement("UPDATE sproutscout.inventory SET LastUpdated = CURDATE() WHERE InventoryId = ?")) {
                                 lastUpdated.setInt(1, inventoryId);

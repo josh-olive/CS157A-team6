@@ -137,7 +137,7 @@
                                                     "JOIN sproutscout.supplier s ON r.SupplierEmail = s.SupplierEmail " +
                                                     "JOIN sproutscout.inventory i ON s.InventoryId = i.InventoryId " +
                                                     "JOIN sproutscout.stock st ON i.InventoryId = st.InventoryId AND r.ProductID = st.ProductID " +
-                                                    "WHERE r.RequestID = ? AND r.SupplierEmail = ? FOR UPDATE";
+                                                     "WHERE r.RequestID = ? AND r.SupplierEmail = ?";
                                 try (PreparedStatement requestStmt = con.prepareStatement(requestSql)) {
                                     requestStmt.setInt(1, requestId);
                                     requestStmt.setString(2, portalEmail);
@@ -151,20 +151,30 @@
                                         int requestedQuantity = requestRs.getInt("Quantity");
                                         int inventoryId = requestRs.getInt("InventoryId");
                                         int productId = requestRs.getInt("ProductID");
-                                        int availableQuantity = requestRs.getInt("AvailableQuantity");
-
-                                        if (requestedQuantity > availableQuantity) {
-                                            con.rollback();
-                                            response.sendRedirect("sproutscout-supplier-portal.jsp?err=insufficient_stock");
-                                            return;
-                                        }
+                                         String acceptSql = "UPDATE sproutscout.request SET Status = 'accepted' " +
+                                                            "WHERE RequestID = ? AND SupplierEmail = ? AND Status = 'pending'";
+                                         try (PreparedStatement acceptStmt = con.prepareStatement(acceptSql)) {
+                                             acceptStmt.setInt(1, requestId);
+                                             acceptStmt.setString(2, portalEmail);
+                                             if (acceptStmt.executeUpdate() == 0) {
+                                                 con.rollback();
+                                                 response.sendRedirect("sproutscout-supplier-portal.jsp?err=request_unavailable");
+                                                 return;
+                                             }
+                                         }
 
                                         try (PreparedStatement stockStmt = con.prepareStatement(
-                                                "UPDATE sproutscout.stock SET Quantity = Quantity - ? WHERE InventoryId = ? AND ProductID = ?")) {
+                                                 "UPDATE sproutscout.stock SET Quantity = Quantity - ? " +
+                                                 "WHERE InventoryId = ? AND ProductID = ? AND Quantity >= ?")) {
                                             stockStmt.setInt(1, requestedQuantity);
                                             stockStmt.setInt(2, inventoryId);
                                             stockStmt.setInt(3, productId);
-                                            stockStmt.executeUpdate();
+                                             stockStmt.setInt(4, requestedQuantity);
+                                             if (stockStmt.executeUpdate() == 0) {
+                                                 con.rollback();
+                                                 response.sendRedirect("sproutscout-supplier-portal.jsp?err=insufficient_stock");
+                                                 return;
+                                             }
                                         }
 
                                         try (PreparedStatement inventoryStmt = con.prepareStatement(
@@ -176,12 +186,14 @@
                                 }
                             }
 
-                            String updSql = "UPDATE sproutscout.request SET Status = ? WHERE RequestID = ? AND SupplierEmail = ? AND Status = 'pending'";
-                            try (PreparedStatement upst = con.prepareStatement(updSql)) {
-                                upst.setString(1, newStatus);
-                                upst.setInt(2, requestId);
-                                upst.setString(3, portalEmail);
-                                upst.executeUpdate();
+                            if (!"accepted".equals(newStatus)) {
+                                String updSql = "UPDATE sproutscout.request SET Status = ? WHERE RequestID = ? AND SupplierEmail = ? AND Status = 'pending'";
+                                try (PreparedStatement upst = con.prepareStatement(updSql)) {
+                                    upst.setString(1, newStatus);
+                                    upst.setInt(2, requestId);
+                                    upst.setString(3, portalEmail);
+                                    upst.executeUpdate();
+                                }
                             }
                             con.commit();
                         } catch (Exception statusException) {
