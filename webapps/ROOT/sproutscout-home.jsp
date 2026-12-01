@@ -186,8 +186,7 @@
 
                         stmt = con.createStatement();
 
-                        rs = stmt.executeQuery("SELECT EventId, Name, Address, `Date/Time` FROM sproutscout.event");
-
+                        rs = stmt.executeQuery("SELECT EventId, Name, Address, `Date/Time` FROM sproutscout.event ORDER BY `Date/Time` ASC");
                         boolean hasResults = false;
                         
                         while(rs.next()) {

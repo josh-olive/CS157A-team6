@@ -7,7 +7,6 @@
                     .replace(">", "&gt;").replace("\"", "&quot;")
                     .replace("'", "&#39;");
     }
-
 %>
 <!DOCTYPE html>
 <html>
@@ -15,23 +14,6 @@
     <meta charset="UTF-8">
     <title>SproutScout - Supplier Catalog</title>
     <link rel="stylesheet" href="styles.css">
-    <style>
-        .catalog-container { max-width: 1150px; margin: 24px auto; padding: 0 20px; }
-        .catalog-card { background: #fff; border: 1px solid #dce5de; border-radius: 10px; padding: 20px; margin-bottom: 24px; }
-        .catalog-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
-        .catalog-form label { display: flex; flex-direction: column; gap: 5px; color: #1a4329; font-weight: 600; font-size: .9rem; }
-        .catalog-form input, .catalog-form textarea, .catalog-form select { padding: 8px 10px; border: 1px solid #cbd5ce; border-radius: 6px; font: inherit; font-weight: normal; }
-        .catalog-form textarea { min-height: 70px; resize: vertical; }
-        .catalog-wide { grid-column: 1 / -1; }
-        .catalog-table { width: 100%; border-collapse: collapse; background: #fff; }
-        .catalog-table th, .catalog-table td { padding: 9px; border-bottom: 1px solid #e6ece7; text-align: left; vertical-align: top; }
-        .catalog-table th { background: #f2f6f3; color: #1a4329; }
-        .catalog-table input, .catalog-table select { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #cbd5ce; border-radius: 5px; }
-        .catalog-actions { display: flex; gap: 6px; }
-        .catalog-actions button { border: 0; border-radius: 5px; padding: 7px 9px; cursor: pointer; }
-        .catalog-actions .save { background: #2e6f40; color: #fff; }
-        .catalog-actions .delete { background: #fadbd8; color: #8a1c13; }
-    </style>
 </head>
 <body>
     <%@ include file="sproutscout-navbar.jsp" %>
@@ -55,6 +37,12 @@
                 String action = request.getParameter("action");
 
                 if ("saveCatalog".equals(action) && "POST".equalsIgnoreCase(request.getMethod())) {
+                    String productIdParam = request.getParameter("productId");
+                    int editProductId = 0;
+                    if (productIdParam != null && !productIdParam.trim().isEmpty()) {
+                        editProductId = Integer.parseInt(productIdParam.trim());
+                    }
+
                     String productName = request.getParameter("productName");
                     String description = request.getParameter("description");
                     double price = Double.parseDouble(request.getParameter("price"));
@@ -63,39 +51,6 @@
                     if (productName == null || productName.trim().isEmpty() || price < 0 || quantity < 0) {
                         error = "Enter valid product, price, and quantity values.";
                     } else {
-                        int productId = 0;
-                        String findProductSql = "SELECT ProductID FROM sproutscout.product WHERE Name = ?";
-                        try (PreparedStatement findProduct = con.prepareStatement(findProductSql)) {
-                            findProduct.setString(1, productName.trim());
-                            try (ResultSet productRs = findProduct.executeQuery()) {
-                                if (productRs.next()) productId = productRs.getInt("ProductID");
-                            }
-                        }
-
-                        if (productId == 0) {
-                            String maxIdSql = "SELECT MAX(ProductID) FROM sproutscout.product";
-                            int maxProductId = 0;
-                            try (PreparedStatement maxStmt = con.prepareStatement(maxIdSql);
-                                 ResultSet maxRs = maxStmt.executeQuery()) {
-                                if (maxRs.next() && !maxRs.wasNull()) maxProductId = maxRs.getInt(1);
-                            }
-                            productId = maxProductId + 1;
-                            String productSql = "INSERT INTO sproutscout.product (ProductID, Name, Description) VALUES (?, ?, ?)";
-                            try (PreparedStatement productStmt = con.prepareStatement(productSql)) {
-                                productStmt.setInt(1, productId);
-                                productStmt.setString(2, productName.trim());
-                                productStmt.setString(3, description);
-                                productStmt.executeUpdate();
-                            }
-                        } else {
-                            String updateProductSql = "UPDATE sproutscout.product SET Description = ? WHERE ProductID = ?";
-                            try (PreparedStatement updateProduct = con.prepareStatement(updateProductSql)) {
-                                updateProduct.setString(1, description);
-                                updateProduct.setInt(2, productId);
-                                updateProduct.executeUpdate();
-                            }
-                        }
-
                         int inventoryId = 0;
                         String inventorySql = "SELECT InventoryId FROM sproutscout.supplier WHERE SupplierEmail = ?";
                         try (PreparedStatement inventoryStmt = con.prepareStatement(inventorySql)) {
@@ -104,9 +59,54 @@
                                 if (inventoryRs.next()) inventoryId = inventoryRs.getInt("InventoryId");
                             }
                         }
+
                         if (inventoryId == 0) {
                             error = "This supplier does not have an inventory assigned.";
                         } else {
+                            int productId = editProductId;
+
+                            if (productId > 0) {
+                                String updateProductSql = "UPDATE sproutscout.product SET Name = ?, Description = ? WHERE ProductID = ?";
+                                try (PreparedStatement updateProduct = con.prepareStatement(updateProductSql)) {
+                                    updateProduct.setString(1, productName.trim());
+                                    updateProduct.setString(2, description);
+                                    updateProduct.setInt(3, productId);
+                                    updateProduct.executeUpdate();
+                                }
+                            } else {
+                                String findProductSql = "SELECT ProductID FROM sproutscout.product WHERE Name = ?";
+                                try (PreparedStatement findProduct = con.prepareStatement(findProductSql)) {
+                                    findProduct.setString(1, productName.trim());
+                                    try (ResultSet productRs = findProduct.executeQuery()) {
+                                        if (productRs.next()) productId = productRs.getInt("ProductID");
+                                    }
+                                }
+
+                                if (productId == 0) {
+                                    String maxIdSql = "SELECT MAX(ProductID) FROM sproutscout.product";
+                                    int maxProductId = 0;
+                                    try (PreparedStatement maxStmt = con.prepareStatement(maxIdSql);
+                                         ResultSet maxRs = maxStmt.executeQuery()) {
+                                        if (maxRs.next() && !maxRs.wasNull()) maxProductId = maxRs.getInt(1);
+                                    }
+                                    productId = maxProductId + 1;
+                                    String productSql = "INSERT INTO sproutscout.product (ProductID, Name, Description) VALUES (?, ?, ?)";
+                                    try (PreparedStatement productStmt = con.prepareStatement(productSql)) {
+                                        productStmt.setInt(1, productId);
+                                        productStmt.setString(2, productName.trim());
+                                        productStmt.setString(3, description);
+                                        productStmt.executeUpdate();
+                                    }
+                                } else {
+                                    String updateProductSql = "UPDATE sproutscout.product SET Description = ? WHERE ProductID = ?";
+                                    try (PreparedStatement updateProduct = con.prepareStatement(updateProductSql)) {
+                                        updateProduct.setString(1, description);
+                                        updateProduct.setInt(2, productId);
+                                        updateProduct.executeUpdate();
+                                    }
+                                }
+                            }
+
                             String updateStockSql = "UPDATE sproutscout.stock SET Price = ?, Quantity = ? " +
                                                     "WHERE InventoryId = ? AND ProductId = ?";
                             int rowsUpdated;
@@ -182,18 +182,31 @@
                             boolean hasRows = false;
                             while (catalogRs.next()) {
                                 hasRows = true;
+                                int rowProductId = catalogRs.getInt("ProductID");
+                                String rowFormId = "editForm_" + rowProductId;
                 %>
                             <tr>
-                                <form action="sproutscout-supplier-catalog.jsp" method="post">
-                                <input type="hidden" name="action" value="saveCatalog">
-                                <td><input name="productName" value="<%= escapeHtml(catalogRs.getString("Name")) %>" required></td>
-                                <td><textarea name="description" required><%= escapeHtml(catalogRs.getString("Description")) %></textarea></td>
-                                <td><input type="number" name="price" min="0" step="0.01" value="<%= catalogRs.getDouble("Price") %>" required></td>
-                                <td><input type="number" name="quantity" min="0" value="<%= catalogRs.getInt("Quantity") %>" required></td>
-                                <td class="catalog-actions"><button class="save" type="submit">Save</button></td>
-                                </form>
+                                <td>
+                                    <form id="<%= rowFormId %>" action="sproutscout-supplier-catalog.jsp" method="post">
+                                        <input type="hidden" name="action" value="saveCatalog">
+                                        <input type="hidden" name="productId" value="<%= rowProductId %>">
+                                    </form>
+                                    <input form="<%= rowFormId %>" name="productName" value="<%= escapeHtml(catalogRs.getString("Name")) %>" required>
+                                </td>
+                                <td><textarea form="<%= rowFormId %>" name="description" required><%= escapeHtml(catalogRs.getString("Description")) %></textarea></td>
+                                <td><input form="<%= rowFormId %>" type="number" name="price" min="0" step="0.01" value="<%= catalogRs.getDouble("Price") %>" required></td>
+                                <td><input form="<%= rowFormId %>" type="number" name="quantity" min="0" value="<%= catalogRs.getInt("Quantity") %>" required></td>
+                                <td class="catalog-actions"><button form="<%= rowFormId %>" class="save" type="submit">Save</button></td>
                             </tr>
-                            <tr><td colspan="5"><form action="sproutscout-supplier-catalog.jsp" method="post"><input type="hidden" name="action" value="deleteCatalog"><input type="hidden" name="productId" value="<%= catalogRs.getInt("ProductID") %>"><button class="delete" type="submit">Remove <%= escapeHtml(catalogRs.getString("Name")) %></button></form></td></tr>
+                            <tr class="catalog-remove-row">
+                                <td colspan="5">
+                                    <form action="sproutscout-supplier-catalog.jsp" method="post">
+                                        <input type="hidden" name="action" value="deleteCatalog">
+                                        <input type="hidden" name="productId" value="<%= rowProductId %>">
+                                        <button class="catalog-delete-btn" type="submit">Remove <%= escapeHtml(catalogRs.getString("Name")) %></button>
+                                    </form>
+                                </td>
+                            </tr>
                 <%
                             }
                             if (!hasRows) {

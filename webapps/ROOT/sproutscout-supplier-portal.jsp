@@ -8,30 +8,6 @@
     <meta charset="UTF-8">
     <title>SproutScout - Supplier Portal</title>
     <link rel="stylesheet" href="styles.css">
-    <style>
-        .portal-container { max-width: 1100px; margin: 24px auto; padding: 0 20px; }
-        .portal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; margin-bottom: 28px; }
-        .portal-card { background: #fff; border: 1px solid #dce5de; border-radius: 10px; padding: 20px; margin-bottom: 28px; }
-        .portal-grid .portal-card { margin-bottom: 0; }
-        .portal-card h3 { margin-top: 0; color: #1a4329; }
-        .form-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
-        .form-row label { font-weight: 600; font-size: 0.9rem; }
-        .form-row input, .form-row select, .form-row textarea { padding: 8px 10px; border: 1px solid #cbd5ce; border-radius: 6px; font-family: inherit; }
-        .table-scroll { max-height: 280px; overflow-y: auto; border: 1px solid #dce5de; border-radius: 10px; }
-        .table-scroll .data-table { border: none; border-radius: 0; margin-bottom: 0; }
-        .table-scroll .data-table th { position: sticky; top: 0; z-index: 1; }
-        .data-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dce5de; border-radius: 10px; overflow: hidden; margin-bottom: 24px; }
-        .data-table th, .data-table td { padding: 10px 12px; border-bottom: 1px solid #e6ece7; text-align: left; font-size: 0.9rem; }
-        .data-table th { background: #f2f6f3; color: #1a4329; }
-        .status-badge { padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: 600; text-transform: capitalize; }
-        .status-pending { background: #fff3cd; color: #7a5800; }
-        .status-accepted { background: #d4edda; color: #155724; }
-        .status-denied, .status-rejected { background: #f8d7da; color: #721c24; }
-        .banner-msg { padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; background: #e6f4ea; color: #1a4329; font-weight: 500; }
-        .banner-err { padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; background: #fdecea; color: #8a1c13; font-weight: 500; }
-        .inline-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-        .inline-form select { padding: 5px 8px; border: 1px solid #cbd5ce; border-radius: 5px; font-size: 0.85rem; }
-    </style>
 </head>
 <body>
 

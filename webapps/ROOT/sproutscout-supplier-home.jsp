@@ -14,14 +14,6 @@
     <meta charset="UTF-8">
     <title>SproutScout - Supplier Catalog</title>
     <link rel="stylesheet" href="styles.css">
-    <style>
-        .supplier-home { max-width: 1100px; margin: 30px auto; padding: 0 20px; }
-        .supplier-banner, .supplier-product { background: #fff; border: 1px solid #dce5de; border-radius: 10px; padding: 20px; margin-bottom: 18px; }
-        .supplier-product-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
-        .supplier-product h3 { color: #2e6f40; margin-top: 0; }
-        .supplier-product p { color: #4a5d4e; line-height: 1.45; }
-        .supplier-meta { display: flex; flex-wrap: wrap; gap: 14px; color: #4a5d4e; font-size: .9rem; }
-    </style>
 </head>
 <body>
     <%@ include file="sproutscout-navbar.jsp" %>
@@ -50,7 +42,7 @@
                         <a href="sproutscout-all-suppliers.jsp" class="back-btn">&larr; Back to All Suppliers</a>
                         <section class="supplier-banner">
                             <h1 class="title"><%= escapeHtml(supplierName) %></h1>
-                            <p class="subtitle">Wholesale supplier catalog</p>
+                            <p class="subtitle">Wholesale Supplier Catalog</p>
                             <p><strong>Contact:</strong> <%= escapeHtml(supplierEmail) %></p>
                         </section>
 

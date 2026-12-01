@@ -36,13 +36,14 @@
             Connection con = null;
             String vendorEmail = null;
             String vendorType = null;
+            String vendorDescription = null;
             String inventoryId = null;
 
             try {
                 Class.forName("com.mysql.cj.jdbc.Driver");
                 con = DriverManager.getConnection(dbUrl, dbUser, dbPass);
 
-                String vendorSql = "SELECT UserEmail, Type, InventoryId " +
+                String vendorSql = "SELECT UserEmail, Type, Description, InventoryId " +
                                    "FROM sproutscout.vendor WHERE Name = ?";
                 try (PreparedStatement vendorStmt = con.prepareStatement(vendorSql)) {
                     vendorStmt.setString(1, selectedVendor);
@@ -50,6 +51,7 @@
                         if (vendorRs.next()) {
                             vendorEmail = vendorRs.getString("UserEmail");
                             vendorType = vendorRs.getString("Type");
+                            vendorDescription = vendorRs.getString("Description");
                             inventoryId = vendorRs.getString("InventoryId");
                         }
                     }
@@ -147,6 +149,9 @@
 
                     <div class="market-banner vendor-home-banner">
                         <h1 class="market-title"><%= escapeHtml(selectedVendor) %></h1>
+                        <% if (vendorDescription != null && !vendorDescription.trim().isEmpty()) { %>
+                            <p class="market-info-row"><strong>Description:</strong> <%= escapeHtml(vendorDescription) %></p>
+                        <% } %>
                         <p class="market-info-row"><strong>Type:</strong> <%= escapeHtml(vendorType != null ? vendorType : "Vendor") %></p>
                         <p class="market-info-row"><strong>Contact:</strong> <%= escapeHtml(vendorEmail) %></p>
                         <p class="market-info-row"><strong>Rating:</strong> &#9733; <%= String.format("%.1f", averageRating) %> / 5 (<%= reviewCount %> reviews)</p>
