@@ -38,7 +38,6 @@
                 <!-- Customer Nav Links -->
                 <li><a href="sproutscout-home.jsp">Markets</a></li>
                 <li><a href="sproutscout-all-vendors.jsp">Vendors</a></li>
-                <li><a href="sproutscout-customer-reviews.jsp">My Reviews</a></li>
                 <li><a href="sproutscout-about.jsp">About Us</a></li>
             <% } %>
             

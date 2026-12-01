@@ -1,15 +1,17 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="java.sql.*" %>
+<%@ page import="java.sql.*, java.time.LocalDate" %>
 <%
 String errorMsg = null;
 if ("POST".equalsIgnoreCase(request.getMethod())) {
 	String userType = request.getParameter("userType");
-	String subclassName = request.getParameter("subclassName"); 
-	String firstName = request.getParameter("firstName");
-	String lastName = request.getParameter("lastName");
 	String email = request.getParameter("email");
 	String password = request.getParameter("password");
+	String firstName = request.getParameter("firstName");
+	String lastName = request.getParameter("lastName");
 	String address = request.getParameter("address");
+	String vendorName = request.getParameter("vendorName");
+	String vendorType = request.getParameter("vendorType");
+	String supplierName = request.getParameter("supplierName");
 	
 	String dbUrl = "jdbc:mysql://localhost:3306/sproutscout?autoReconnect=true&useSSL=false";
 	String dbUser = "root";
@@ -24,27 +26,59 @@ if ("POST".equalsIgnoreCase(request.getMethod())) {
 		con = DriverManager.getConnection(dbUrl, dbUser, dbPass);
 		con.setAutoCommit(false);
 		
-		String userSql = "INSERT INTO User (Email, Password, FirstName, LastName, Address) VALUES (?, ?, ?, ?, ?)";
+		String userSql = "INSERT INTO user (Email, Password, FirstName, LastName, Address, UserType) VALUES (?, ?, ?, ?, ?, ?)";
 		stmtUser = con.prepareStatement(userSql);
 		stmtUser.setString(1, email);
 		stmtUser.setString(2, password);
 		stmtUser.setString(3, firstName);
 		stmtUser.setString(4, lastName);
 		stmtUser.setString(5, address);
+		stmtUser.setString(6, userType);
 		stmtUser.executeUpdate();
 		
-		String subclassSql = "";
-		if ("Customer".equals(userType)) {
-			subclassSql = "INSERT INTO Customer (UserEmail, Username) VALUES (?, ?)";
-		} else if ("Vendor".equals(userType)) {
-			subclassSql = "INSERT INTO Vendor (UserEmail, Name) VALUES (?, ?)";
-		} else if ("Supplier".equals(userType)) {
-			subclassSql = "INSERT INTO Supplier (UserEmail, Name) VALUES (?, ?)";
+		int nextInventoryId = 1;
+		try (Statement st = con.createStatement();
+			 ResultSet rs = st.executeQuery("SELECT InventoryID FROM inventory ORDER BY InventoryID DESC LIMIT 1")) {
+			if (rs.next()) {
+				nextInventoryId = rs.getInt(1) + 1;
+			}
 		}
 		
-		stmtSubclass = con.prepareStatement(subclassSql);
-		stmtSubclass.setString(1, email);
-		stmtSubclass.setString(2, subclassName);
+		String subclassSql = "";
+		String subclassEmail = email;
+		if ("Customer".equals(userType)) {
+			subclassSql = "INSERT INTO customer (CustomerEmail) VALUES (?)";
+			stmtSubclass = con.prepareStatement(subclassSql);
+			stmtSubclass.setString(1, subclassEmail);
+		} else if ("Vendor".equals(userType)) {
+			int subclassInventoryId = nextInventoryId;
+			try (PreparedStatement stmtInv = con.prepareStatement("INSERT INTO inventory (InventoryID, LastUpdated) VALUES (?, ?)")) {
+				stmtInv.setInt(1, subclassInventoryId);
+				stmtInv.setDate(2, java.sql.Date.valueOf(LocalDate.now()));
+				stmtInv.executeUpdate();
+			}
+			subclassSql = "INSERT INTO vendor (UserEmail, Name, Type, Description, InventoryId) VALUES (?, ?, ?, ?, ?)";
+			stmtSubclass = con.prepareStatement(subclassSql);
+			stmtSubclass.setString(1, subclassEmail);
+			stmtSubclass.setString(2, vendorName);
+			stmtSubclass.setString(3, vendorType);
+			stmtSubclass.setNull(4, Types.LONGVARCHAR);
+			stmtSubclass.setInt(5, subclassInventoryId);
+		} else if ("Supplier".equals(userType)) {
+			int subclassInventoryId = nextInventoryId;
+			try (PreparedStatement stmtInv = con.prepareStatement("INSERT INTO inventory (InventoryID, LastUpdated) VALUES (?, ?)")) {
+				stmtInv.setInt(1, subclassInventoryId);
+				stmtInv.setDate(2, java.sql.Date.valueOf(LocalDate.now()));
+				stmtInv.executeUpdate();
+			}
+			subclassSql = "INSERT INTO supplier (SupplierEmail, Name, InventoryId) VALUES (?, ?, ?)";
+			stmtSubclass = con.prepareStatement(subclassSql);
+			stmtSubclass.setString(1, subclassEmail);
+			stmtSubclass.setString(2, supplierName);
+			stmtSubclass.setInt(3, subclassInventoryId);
+		} else {
+			throw new IllegalArgumentException("Invalid account type.");
+		}
 		stmtSubclass.executeUpdate();
 		
 		con.commit();
@@ -90,10 +124,21 @@ if ("POST".equalsIgnoreCase(request.getMethod())) {
 					<option value="Supplier">Supplier</option>
 				</select>
 				
-				<!-- Dynamic input field area controlled by JavaScript -->
-				<div id="dynamicSubclassArea" class="dynamic-field-box" style="display: none;">
-					<label id="dynamicLabel" for="subclassName">Custom Label</label>
-					<input type="text" name="subclassName" id="subclassName" />
+				<div id="subclassArea" class="dynamic-field-box" style="display: none;">
+					<div id="nameArea" style="display: none;">
+						<label for="vendorName">Vendor Name</label>
+						<input type="text" name="vendorName" id="vendorName" placeholder="Enter vendor name" />
+					</div>
+					
+					<div id="typeArea" style="display: none;">
+						<label for="vendorType">Type</label>
+						<input type="text" name="vendorType" id="vendorType" placeholder="e.g., Fresh Produce, Bakery & Sweets" />
+					</div>
+					
+					<div id="supplierNameArea" style="display: none;">
+						<label for="supplierName">Supplier Name</label>
+						<input type="text" name="supplierName" id="supplierName" placeholder="Enter supplier name" />
+					</div>
 				</div>
 				
 				<div class="name-group">
@@ -124,24 +169,33 @@ if ("POST".equalsIgnoreCase(request.getMethod())) {
 		<script>
 		function toggleSubclassField() {
 			var userTypeSelect = document.getElementById("userType");
-			var dynamicArea = document.getElementById("dynamicSubclassArea");
-			var dynamicLabel = document.getElementById("dynamicLabel");
-			var subclassInput = document.getElementById("subclassName");
+			var subclassArea = document.getElementById("subclassArea");
+			var nameArea = document.getElementById("nameArea");
+			var vendorNameInput = document.getElementById("vendorName");
+			var typeArea = document.getElementById("typeArea");
+			var vendorTypeInput = document.getElementById("vendorType");
+			var supplierNameArea = document.getElementById("supplierNameArea");
+			var supplierNameInput = document.getElementById("supplierName");
 			var selectedValue = userTypeSelect.value;
 			
-			if (selectedValue === "Customer") {
-				dynamicArea.style.display = "block";
-				dynamicLabel.textContent = "Username";
-				subclassInput.placeholder = "Enter a username";
-				subclassInput.required = true;
-			} else if (selectedValue === "Vendor" || selectedValue === "Supplier") {
-				dynamicArea.style.display = "block";
-				dynamicLabel.textContent = "Company Or Business Name";
-				subclassInput.placeholder = "Enter a name";
-				subclassInput.required = true;
-			} else {
-				dynamicArea.style.display = "none";
-				subclassInput.required = false;
+			subclassArea.style.display = "none";
+			nameArea.style.display = "none";
+			vendorNameInput.required = false;
+			typeArea.style.display = "none";
+			vendorTypeInput.required = false;
+			supplierNameArea.style.display = "none";
+			supplierNameInput.required = false;
+			
+			if (selectedValue === "Vendor") {
+				subclassArea.style.display = "block";
+				nameArea.style.display = "block";
+				vendorNameInput.required = true;
+				typeArea.style.display = "block";
+				vendorTypeInput.required = true;
+			} else if (selectedValue === "Supplier") {
+				subclassArea.style.display = "block";
+				supplierNameArea.style.display = "block";
+				supplierNameInput.required = true;
 			}
 		}
 		</script>
